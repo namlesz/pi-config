@@ -43,7 +43,8 @@ assert.equal(lensConfigJson.tools.lazy, true);
 assert.equal(lensConfigJson.contextInjection.enabled, false);
 assert.equal(lensConfigJson.guard.sharedCheckout, true);
 assert.equal(lensConfigJson.actionableWarnings.enabled, true);
-assert.equal(lensConfigJson.actionableWarnings.includeLspCodeActions, true);
+assert.equal(lensConfigJson.actionableWarnings.includeLspCodeActions, false);
+assert.equal(lensConfigJson.autofix.enabled, false);
 assert.equal(lensConfigJson.actionableWarnings.autoFix.enabled, false);
 assert.equal(lensConfigJson.startup.scans.enabled, false);
 
