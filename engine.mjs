@@ -19,6 +19,7 @@ const PROFILE_FILES = [
   "APPEND_SYSTEM.md",
   "mcp.json",
   "web-search.json",
+  "agents/**",
   "extensions/**",
   "bin/**",
 ];
@@ -617,7 +618,7 @@ function scopeText(paths, settings, host) {
     `Clean allowlist: ${PROFILE_FILES.join(", ")}`,
     `Latest package installs: ${settings.packages.map(packageSource).join(", ")}`,
     "RTK: not bundled or installed; install and configure it manually after setup if needed.",
-    "Not copied: auth/login state, history/sessions, caches, MCP metadata, old roles, custom agents, friday prompt.",
+    "Not copied: auth/login state, history/sessions, caches, MCP metadata, old roles, old custom agents (bundled agents/ is installed fresh), friday prompt.",
     "Authentication/login must be repeated after installation.",
   ].join("\n");
 }
@@ -889,7 +890,7 @@ export async function install(opts) {
     }
     await fsp.writeFile(
       path.join(paths.backup, "INSTALL-MANIFEST.json"),
-      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), lensConfig: display(paths.lensConfig), packages, archivedAt: new Date().toISOString(), retired: ["agent/agents", "subagents.json", "subagent-extensions/luna-fast.ts", "prompts/friday.md"] }, null, 2)}\n`,
+      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), lensConfig: display(paths.lensConfig), packages, archivedAt: new Date().toISOString(), retired: ["subagents.json", "subagent-extensions/luna-fast.ts", "prompts/friday.md"] }, null, 2)}\n`,
     );
     console.log(`Installed clean profile at ${display(paths.target)}.`);
     console.log(`Installed pi-lens config at ${display(paths.lensConfig)}.`);

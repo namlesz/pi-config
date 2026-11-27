@@ -1,7 +1,7 @@
 {
   "theme": "system",
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
   "packages": [
     "npm:@juicesharp/rpiv-todo",
@@ -33,8 +33,8 @@
     "npm:pi-jev-guardian",
     "npm:pi-hermes-memory",
     "npm:pi-background-tasks",
-    "npm:@buyong/pi-claude-bridge",
-    "npm:pi-cc-extensions"
+    "npm:pi-cc-extensions",
+    "npm:cc-safety-net"
   ],
   "hideThinkingBlock": false,
   "externalEditor": "code --wait",
@@ -47,11 +47,64 @@
   "subagents": {
     "defaultModel": "openai-codex/gpt-6-luna",
     "defaultThinking": "medium",
+    "maxThinking": "xhigh",
+    "modelScope": {
+      "enforce": true,
+      "agents": {
+        "scout": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "researcher": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "delegate": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "worker-lite": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "worker": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "reviewer": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "oracle": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        },
+        "evidence-auditor": {
+          "allow": [
+            "openai-codex/gpt-6-luna",
+            "openai-codex/gpt-6.2-sol"
+          ]
+        }
+      }
+    },
     "agentOverrides": {
       "scout": {
         "model": "openai-codex/gpt-6-luna",
         "thinking": "medium",
-        "fast": false,
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -67,7 +120,6 @@
       "researcher": {
         "model": "openai-codex/gpt-6-luna",
         "thinking": "medium",
-        "fast": false,
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -83,9 +135,8 @@
         ]
       },
       "evidence-auditor": {
-        "model": "openai-codex/gpt-6-luna",
-        "thinking": "xhigh",
-        "fast": false,
+        "model": "openai-codex/gpt-6.2-sol",
+        "thinking": "high",
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -100,9 +151,8 @@
         ]
       },
       "worker": {
-        "model": "openai-codex/gpt-6-luna",
-        "thinking": "high",
-        "fast": false,
+        "model": "openai-codex/gpt-6.2-sol",
+        "thinking": "medium",
         "defaultContext": "fresh",
         "tools": "inherit",
         "extensions": [],
@@ -113,9 +163,8 @@
         ]
       },
       "reviewer": {
-        "model": "openai-codex/gpt-6-luna",
-        "thinking": "xhigh",
-        "fast": false,
+        "model": "openai-codex/gpt-6.2-sol",
+        "thinking": "high",
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -141,10 +190,9 @@
         ]
       },
       "oracle": {
-        "model": "openai-codex/gpt-6-luna",
+        "model": "openai-codex/gpt-6.2-sol",
         "thinking": "high",
-        "fast": false,
-        "defaultContext": "fresh",
+        "defaultContext": "fork",
         "tools": [
           "read",
           "grep",
@@ -156,8 +204,7 @@
       },
       "delegate": {
         "model": "openai-codex/gpt-6-luna",
-        "thinking": "high",
-        "fast": false,
+        "thinking": "medium",
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -170,8 +217,20 @@
           "contact_supervisor",
           "codemode"
         ],
-        "allowNestedSubagents": true,
+        "allowNestedSubagents": false,
         "subagentOnlyExtensions": [
+          "{{PROFILE}}/npm/node_modules/@dietrichgebert/ponytail/pi-extension/index.js"
+        ]
+      },
+      "worker-lite": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high",
+        "defaultContext": "fresh",
+        "tools": "inherit",
+        "extensions": [],
+        "subagentOnlyExtensions": [
+          "{{PROFILE}}/npm/node_modules/pi-lens/dist/index.js",
+          "{{PROFILE}}/npm/node_modules/pi-hashline-edit-pro/index.ts",
           "{{PROFILE}}/npm/node_modules/@dietrichgebert/ponytail/pi-extension/index.js"
         ]
       }

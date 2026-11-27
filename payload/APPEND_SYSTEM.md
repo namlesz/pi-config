@@ -19,11 +19,16 @@
 - When a trigger matches, delegating is the default; work directly only if you can name a concrete reason it is cheaper:
   - mapping unfamiliar code before a change, likely more than ~5 files or several searches → `scout`;
   - external research across several sources → `researcher`;
-  - approved implementation spanning multiple modules → `worker`;
+  - approved implementation spanning multiple modules or needing judgment → `worker`;
+  - approved, well-scoped mechanical change across several known files (renames, repetitive edits, test or config updates) → `worker-lite`;
   - long test runs or log digging whose output would flood your context → `delegate`;
   - risky diffs listed under Execution and verification → `reviewer`.
 - Work directly for a few known files, one focused edit, or a quick command.
-- Create or change agent definitions only when the user asks. Do not repeat a search or check a child already did; verify only the claims your decision depends on.
+- The brief is the child's only context. State the goal, what you already ruled out, the files or paths to start from, the edit boundary, and the expected output and its length. If you cannot write a clear brief, you do not understand the task well enough to delegate it.
+- For reviews, give the reviewer the diff or code and the requirements, not your conclusion or suspected bug, so the review is not anchored on your reading.
+- Do not override a role's configured model or thinking level unless the user asks.
+- An inferred `review-required` acceptance status on a worker result is not an instruction to launch a reviewer; the Execution and verification section decides when a review is needed.
+- Create or change agent definitions only when the user asks. Do not repeat a search or check a child already did; verify only the claims your decision depends on. Once you delegate something, do not also do it yourself.
 
 ## Execution and verification
 
