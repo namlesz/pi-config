@@ -32,7 +32,7 @@
     "npm:@narumitw/pi-btw",
     "npm:pi-jev-guardian",
     "npm:pi-hermes-memory",
-    "npm:pi-background-tasks",
+    "npm:pi-background",
     "npm:pi-cc-extensions",
     "npm:cc-safety-net"
   ],
