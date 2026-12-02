@@ -18,7 +18,7 @@ Credentials, sessions/history, caches, secrets, old roles, and retired resources
 
 ## Reference settings
 
-`payload/settings.template.json` mirrors the portable settings of the local reference profile: the system theme, fullscreen UI, hardware cursor, streaming Mermaid, `code --wait` external editor, package skill filters, and tiered subagent overrides: GPT-6 Luna for `scout`, `researcher`, `delegate` and `worker-lite`; GPT-6.2 Sol for `worker` (medium), `reviewer`, `oracle` (forked context) and `evidence-auditor` (high). `maxThinking` caps every child at `xhigh`, `modelScope` limits those roles to Luna and Sol, and `delegate` cannot launch nested subagents. VS Code's `code` command must be installed separately for the external editor to work. Profile paths are rendered from `{{PROFILE}}`; changelog tracking and other runtime state are omitted.
+`payload/settings.template.json` mirrors the portable settings of the local reference profile: the system theme, fullscreen UI, hardware cursor, streaming Mermaid, `code --wait` external editor, package skill filters, and tiered subagent overrides: GPT-6 Luna for `scout`, `researcher`, `delegate` and `worker` (high; a model and thinking level the user names for a run, such as Sol, override it); GPT-6.2 Sol for `reviewer`, `oracle` (forked context) and `evidence-auditor` (high). `maxThinking` caps every child at `xhigh`, `modelScope` limits those roles to Luna and Sol, and `delegate` cannot launch nested subagents. VS Code's `code` command must be installed separately for the external editor to work. Profile paths are rendered from `{{PROFILE}}`; changelog tracking and other runtime state are omitted.
 
 The package set includes `pi-cc-extensions` and `cc-safety-net`; `@buyong/pi-claude-bridge` is no longer included. The template omits `enabledModels`; each user chooses their own model list. No machine-specific configuration is bundled. Zentui and `pi-jev-skill-suggester` are no longer included. Pi Lens rule-authoring skills and the subagent `council-mode` skill are filtered out.
 
@@ -27,9 +27,9 @@ The package set includes `pi-cc-extensions` and `cc-safety-net`; `@buyong/pi-cla
 `payload/agents/` is installed as the profile's `agents/` directory:
 
 - `scout.md` shadows the bundled pi-subagents scout with a shorter, conclusion-first report (about 60 lines, short code quotes) so the parent's context stays small. Package updates to the bundled scout prompt do not reach it.
-- `worker-lite.md` is a cheap implementation role for well-scoped, mechanical changes; its model and tools come from `subagents.agentOverrides.worker-lite`.
 
 `APPEND_SYSTEM.md` routes delegation to these roles.
+
 
 ## Optional skills (manual installation)
 

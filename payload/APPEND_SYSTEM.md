@@ -15,18 +15,20 @@
 
 ## Delegation
 
-- This section is the user's standing request to delegate via `pi-subagents` whenever a trigger below matches; it satisfies the tool's "operator asked" requirement, so do not wait to be asked again. If only `subagents_enable` is visible, call it, then `subagent`. Before your first delegation in a session, read the pi-subagents skill and follow it for mechanics.
-- When a trigger matches, delegating is the default; work directly only if you can name a concrete reason it is cheaper:
-  - mapping unfamiliar code before a change, likely more than ~5 files or several searches → `scout`;
+- This section is the user's standing request to use `pi-subagents` for the cases below; it satisfies the tool's "operator asked" requirement. If only `subagents_enable` is visible, call it, then `subagent`. Before your first delegation in a session, read the pi-subagents skill and follow it for mechanics.
+- Do the work yourself by default, including code changes. A child starts with no context, and you pay for the brief and for checking its result, so delegate only when it buys something concrete: a cheaper model on high-volume work, a main context kept clean of output you only need summarized, parallel independent work, or an unanchored review:
+  - broad exploration of unfamiliar code where you need the conclusion, not the file contents you would open anyway → `scout`, with the breadth stated in the brief (quick, medium, or very thorough);
   - external research across several sources → `researcher`;
-  - approved implementation spanning multiple modules or needing judgment → `worker`;
-  - approved, well-scoped mechanical change across several known files (renames, repetitive edits, test or config updates) → `worker-lite`;
-  - long test runs or log digging whose output would flood your context → `delegate`;
+  - long test runs, builds, or log digging whose output would flood your context → `delegate`;
+  - a large, approved mechanical change across many known files with a settled pattern, where volume rather than judgment is the work → `worker`;
   - risky diffs listed under Execution and verification → `reviewer`.
-- Work directly for a few known files, one focused edit, or a quick command.
+- Delegate implementation that needs judgment only when the user asks to split or hand off the work. Propose the split first (slices, files per slice, order, and the model for each slice); after approval, keep integration and final verification yourself. For a large task with clearly independent parts, you may suggest a split, but wait for approval.
+- One writer per checkout. A single writer, in the foreground or background, runs in the current checkout without a worktree; while it runs, do not edit files yourself. Use `worktree: true` only when two or more writers run at once or the user asks for it, then apply each returned patch and rerun the affected checks. A worktree needs a clean checkout (untracked files count); if it is not clean, ask whether to commit or stash first or to run the slices one after another. Run parallel writers in one checkout only when the user explicitly asks and the slices own disjoint files, and warn that builds, formatters, and tests may still collide.
+- Each role runs its configured model and thinking level. Override them only when the user names a model or thinking level: pass it as `model`, with the thinking level as a `:level` suffix, resolving a short name such as "sol" to the exact `provider/id` from `subagent({ action: "models" })`; if the name matches more than one model, ask.
+- Do not delegate a lookup whose target you know, a few direct tool calls, or a step whose result you would check line by line anyway.
 - The brief is the child's only context. State the goal, what you already ruled out, the files or paths to start from, the edit boundary, and the expected output and its length. If you cannot write a clear brief, you do not understand the task well enough to delegate it.
-- For reviews, give the reviewer the diff or code and the requirements, not your conclusion or suspected bug, so the review is not anchored on your reading.
-- Do not override a role's configured model or thinking level unless the user asks.
+- Give every child the question and the evidence, not your hypothesis or suspected answer: a child handed your conclusion tends to return it confirmed. For reviews, that means the diff or code and the requirements.
+- Never report or predict a child's result before it arrives.
 - An inferred `review-required` acceptance status on a worker result is not an instruction to launch a reviewer; the Execution and verification section decides when a review is needed.
 - Create or change agent definitions only when the user asks. Do not repeat a search or check a child already did; verify only the claims your decision depends on. Once you delegate something, do not also do it yourself.
 

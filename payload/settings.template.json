@@ -69,12 +69,6 @@
             "openai-codex/gpt-6.2-sol"
           ]
         },
-        "worker-lite": {
-          "allow": [
-            "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
-          ]
-        },
         "worker": {
           "allow": [
             "openai-codex/gpt-6-luna",
@@ -151,8 +145,8 @@
         ]
       },
       "worker": {
-        "model": "openai-codex/gpt-6.2-sol",
-        "thinking": "medium",
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high",
         "defaultContext": "fresh",
         "tools": "inherit",
         "extensions": [],
@@ -219,18 +213,6 @@
         ],
         "allowNestedSubagents": false,
         "subagentOnlyExtensions": [
-          "{{PROFILE}}/npm/node_modules/@dietrichgebert/ponytail/pi-extension/index.js"
-        ]
-      },
-      "worker-lite": {
-        "model": "openai-codex/gpt-6-luna",
-        "thinking": "high",
-        "defaultContext": "fresh",
-        "tools": "inherit",
-        "extensions": [],
-        "subagentOnlyExtensions": [
-          "{{PROFILE}}/npm/node_modules/pi-lens/dist/index.js",
-          "{{PROFILE}}/npm/node_modules/pi-hashline-edit-pro/index.ts",
           "{{PROFILE}}/npm/node_modules/@dietrichgebert/ponytail/pi-extension/index.js"
         ]
       }
