@@ -54,43 +54,57 @@
         "scout": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "researcher": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "delegate": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "worker": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "reviewer": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "oracle": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         },
         "evidence-auditor": {
           "allow": [
             "openai-codex/gpt-6-luna",
-            "openai-codex/gpt-6.2-sol"
+            "openai-codex/gpt-6.2-sol",
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-opus-5-5"
           ]
         }
       }
