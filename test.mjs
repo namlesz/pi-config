@@ -250,6 +250,12 @@ assert.doesNotMatch(
   fs.readFileSync(path.join(existingTarget, "APPEND_SYSTEM.md"), "utf8"),
   /\{\{HOST_ENVIRONMENT\}\}/,
 );
+assert.ok(
+  JSON.parse(
+    fs.readFileSync(path.join(existingTarget, "extensions", "subagent", "config.json"), "utf8"),
+  ).disabledFeatures.includes("session-sharing"),
+  "pi-subagents session sharing must stay disabled",
+);
 
 const failureRoot = path.join(temp, "failure");
 const failureTarget = path.join(failureRoot, "agent");

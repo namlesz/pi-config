@@ -30,6 +30,7 @@ The package set includes `pi-cc-extensions` and `cc-safety-net`; `@buyong/pi-cla
 
 `APPEND_SYSTEM.md` routes delegation to these roles.
 
+`payload/extensions/subagent/config.json` is installed as the pi-subagents config: compact inline tool display and fleet view, plus `disabledFeatures` that remove agent management, external machines, missions, Herdr panes, session sharing to GitHub Gist, and spawn-budget grants from the `subagent` tool.
 
 ## Optional skills (manual installation)
 

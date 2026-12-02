@@ -1,0 +1,13 @@
+{
+  "inlineToolDisplay": "summary",
+  "fleetView": true,
+  "asyncWidget": false,
+  "disabledFeatures": [
+    "agent-management",
+    "external-machines",
+    "missions",
+    "panes",
+    "session-sharing",
+    "spawn-budget-grants"
+  ]
+}
