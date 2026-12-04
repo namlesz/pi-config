@@ -1,0 +1,5 @@
+{
+  "skillsEnabled": false,
+  "llmModelOverride": "openai-codex/gpt-6-luna",
+  "llmThinkingOverride": "medium"
+}

@@ -19,6 +19,7 @@ const PROFILE_FILES = [
   "APPEND_SYSTEM.md",
   "mcp.json",
   "web-search.json",
+  "hermes-memory-config.json",
   "agents/**",
   "extensions/**",
   "bin/**",

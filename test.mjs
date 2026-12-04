@@ -47,6 +47,12 @@ assert.equal(lensConfigJson.actionableWarnings.includeLspCodeActions, false);
 assert.equal(lensConfigJson.autofix.enabled, false);
 assert.equal(lensConfigJson.actionableWarnings.autoFix.enabled, false);
 assert.equal(lensConfigJson.startup.scans.enabled, false);
+assert.equal(lensConfigJson.tools.read_symbol.enabled, false);
+assert.equal(templateJson.subagents.agentOverrides.reviewer.thinking, "medium");
+const hermesConfigJson = JSON.parse(
+  fs.readFileSync(path.join(payloadRoot, "hermes-memory-config.json"), "utf8"),
+);
+assert.equal(hermesConfigJson.llmModelOverride, "openai-codex/gpt-6-luna");
 
 const temp = fs.mkdtempSync(
   path.join(fs.realpathSync(os.tmpdir()), "pi-portable-installer-test-"),
@@ -173,6 +179,12 @@ assert.equal(
 assert.equal(fs.existsSync(path.join(existingTarget, "stale.txt")), false);
 assert.equal(fs.existsSync(path.join(existingTarget, "auth.json")), false);
 assert.ok(fs.existsSync(path.join(existingTarget, "settings.json")));
+assert.deepEqual(
+  JSON.parse(
+    fs.readFileSync(path.join(existingTarget, "hermes-memory-config.json"), "utf8"),
+  ),
+  hermesConfigJson,
+);
 assert.ok(
   fs.existsSync(
     path.join(existingTarget, "npm", "fake-package", "installed.txt"),

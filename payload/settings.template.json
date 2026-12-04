@@ -172,7 +172,7 @@
       },
       "reviewer": {
         "model": "openai-codex/gpt-6.2-sol",
-        "thinking": "high",
+        "thinking": "medium",
         "defaultContext": "fresh",
         "tools": [
           "read",
@@ -236,7 +236,6 @@
   "markdown": {
     "mermaid": "streaming"
   },
-  "workingVibe": "cyberpunk 2077",
   "powerline": {
     "welcome": false,
     "preset": "default",
