@@ -1,7 +1,7 @@
 # Portable Pi profile installer payload
 
-These are the local, sanitized resources consumed by `../engine.mjs`; they are not embedded in the shell launcher. The engine reads them relative to the installer directory, independent of the caller's current directory.
+These files are installation inputs for [`../engine.mjs`](../engine.mjs), not instructions for agents working in this repository. For repository guidance, see [`../AGENTS.md`](../AGENTS.md). `APPEND_SYSTEM.md` is an input template rendered for the installed Pi profile.
 
-The clean replacement contains the sanitized settings template, shared `APPEND_SYSTEM.md` plus the selected host environment section, `mcp.json`, `web-search.json`, `hermes-memory-config.json`, the managed global Pi Lens, pi-hashline-edit-pro, rpiv-todo and rpiv-ask-user-question `config.json` files, the pi-subagents config in `extensions/subagent/config.json`, allowlisted extensions, profile-local launchers, Pi's isolated npm runtime, and installed packages. Existing target `skills` resources are deliberately left in place and are neither copied nor installed.
+The reset installs the sanitized settings, the rendered prompt, MCP and web search config, Hermes memory config, global package configs, and the bundled pi-subagents config. The installer generates profile-local launchers and stages the Pi runtime and declared npm packages separately.
 
-Credentials, secrets, sessions/history, caches, model/trust/runtime MCP metadata, usernames, custom agents from the old profile, quota or permission configuration, Zentui snapshots, and retired RTK, Herdr, Orca, and `friday` resources are not shipped. Authentication and provider login must be repeated.
+Credentials, sessions, history, memory data, user skills, and other unmanaged files are not part of this payload. A reset preserves them in the target profile. Old profile overrides and managed config files are archived outside the target.

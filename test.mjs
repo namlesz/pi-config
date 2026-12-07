@@ -106,8 +106,10 @@ const stage = process.env.PI_CODING_AGENT_DIR;
 if (a[0] === "--probe") fs.writeFileSync(path.join(stage, "launcher-profile.txt"), stage);
 if (a[0] === "install") {
   if (process.env.FAKE_PI_FAIL === "1") { console.error("intentional fake package failure"); process.exit(17); }
-  fs.mkdirSync(path.join(stage, "npm", "fake-package"), { recursive: true });
-  fs.writeFileSync(path.join(stage, "npm", "fake-package", "installed.txt"), a[1] || "");
+  const name = a[1].slice(4).replace(/(.)@.*$/, "$1");
+  const dir = path.join(stage, "npm", "node_modules", name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
   fs.mkdirSync(path.join(stage, "skills", "generated-by-fake"), { recursive: true });
   fs.writeFileSync(path.join(stage, "skills", "generated-by-fake", "must-not-ship"), "generated");
 }
@@ -120,7 +122,7 @@ const baseEnv = {
   FAKE_NPM_JS: fakeNpmJs,
   npm_execpath: fakeNpmJs,
 };
-function run(target, input, extra = {}, cwd = root) {
+function run(target, input, extra = {}, cwd = root, flags = []) {
   return spawnSync(
     bash,
     [
@@ -131,6 +133,7 @@ function run(target, input, extra = {}, cwd = root) {
       target,
       "--settings-template",
       template,
+      ...flags,
     ],
     {
       cwd,
@@ -180,8 +183,28 @@ fs.mkdirSync(path.dirname(installedGlobalConfig("rpiv-todo")), {
 });
 fs.writeFileSync(installedGlobalConfig("rpiv-todo"), "old todo config");
 fs.mkdirSync(path.join(existingTarget, "skills"), { recursive: true });
-fs.writeFileSync(path.join(existingTarget, "stale.txt"), "remove");
-fs.writeFileSync(path.join(existingTarget, "auth.json"), "archive");
+const preserved = {
+  "stale.txt": "unknown state",
+  "auth.json": "secret test credential",
+  "models.json": "local provider settings",
+  "sessions/project/chat.jsonl": "default session",
+  "alternate-sessions/project/chat.jsonl": "custom session",
+  "memory/notes.txt": "memory",
+  "bin/user-tool": "personal launcher",
+};
+for (const [file, contents] of Object.entries(preserved)) {
+  const full = path.join(existingTarget, file);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, contents);
+}
+const customSessions = path.join(existingTarget, "alternate-sessions");
+const customMemory = path.join(existingTarget, "memory");
+fs.writeFileSync(path.join(existingTarget, "hermes-memory-config.json"), JSON.stringify({
+  memoryDir: customMemory, memoryPolicyStyle: "override",
+}));
+fs.writeFileSync(path.join(existingTarget, "settings.json"), JSON.stringify({
+  sessionDir: customSessions, theme: "old custom theme",
+}));
 const oldScout = path.join(existingTarget, "agents", "scout.md");
 fs.mkdirSync(path.dirname(oldScout), { recursive: true });
 fs.writeFileSync(oldScout, "old custom scout");
@@ -205,19 +228,22 @@ assert.equal(
   fs.statSync(path.join(existingTarget, "skills")).ino,
   skillsStat.ino,
 );
-assert.equal(fs.existsSync(path.join(existingTarget, "stale.txt")), false);
-assert.equal(fs.existsSync(path.join(existingTarget, "auth.json")), false);
+for (const [file, contents] of Object.entries(preserved))
+  assert.equal(fs.readFileSync(path.join(existingTarget, file), "utf8"), contents);
+const installedSettings = JSON.parse(fs.readFileSync(path.join(existingTarget, "settings.json"), "utf8"));
+assert.equal(installedSettings.sessionDir, customSessions);
+assert.equal(installedSettings.theme, templateJson.theme);
 assert.equal(fs.existsSync(oldScout), false);
 assert.ok(fs.existsSync(path.join(existingTarget, "settings.json")));
 assert.deepEqual(
   JSON.parse(
     fs.readFileSync(path.join(existingTarget, "hermes-memory-config.json"), "utf8"),
   ),
-  hermesConfigJson,
+  { ...hermesConfigJson, memoryDir: customMemory },
 );
 assert.ok(
   fs.existsSync(
-    path.join(existingTarget, "npm", "fake-package", "installed.txt"),
+    path.join(existingTarget, "npm", "node_modules", "@juicesharp", "rpiv-todo", "package.json"),
   ),
 );
 assert.equal(
@@ -227,8 +253,12 @@ assert.equal(
 const archiveName = findArchive(existingRoot);
 assert.ok(archiveName);
 assert.equal(
+  fs.readFileSync(path.join(existingRoot, archiveName, "profile", "agents", "scout.md"), "utf8"),
+  "old custom scout",
+);
+assert.equal(
   fs.existsSync(path.join(existingRoot, archiveName, "profile", "auth.json")),
-  true,
+  false,
 );
 assert.equal(
   fs.existsSync(path.join(existingRoot, archiveName, "profile", "skills")),
@@ -335,6 +365,9 @@ const rollbackTarget = path.join(rollbackRoot, "agent");
 const rollbackSibling = path.join(rollbackRoot, "web-search.json");
 fs.mkdirSync(path.join(rollbackTarget, "Skills"), { recursive: true });
 fs.writeFileSync(path.join(rollbackTarget, "original.txt"), "original");
+const rollbackLauncher = path.join(rollbackTarget, "bin", "pi");
+fs.mkdirSync(path.dirname(rollbackLauncher), { recursive: true });
+fs.writeFileSync(rollbackLauncher, "old launcher");
 fs.writeFileSync(
   path.join(rollbackTarget, "Skills", "keep.txt"),
   "rollback keep",
@@ -356,6 +389,7 @@ assert.equal(
   "original",
 );
 assertSkillsUnchanged(rollbackTarget, "rollback keep");
+assert.equal(fs.readFileSync(rollbackLauncher, "utf8"), "old launcher");
 assert.equal(fs.readFileSync(rollbackSibling, "utf8"), "original sibling");
 assert.equal(
   fs.readFileSync(installedLensConfig, "utf8"),
@@ -588,10 +622,57 @@ try {
 
 const newRoot = path.join(temp, "new profile without fixture");
 const newTarget = path.join(newRoot, "agent");
-result = run(newTarget, "no\nyes\n", {}, path.join(temp, "unrelated cwd"));
+result = run(newTarget, "", {}, path.join(temp, "unrelated cwd"), ["--yes"]);
 assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 assert.equal(fs.existsSync(path.join(newTarget, "skills")), false);
 assert.ok(fs.existsSync(path.join(newTarget, "settings.json")));
+assert.doesNotMatch(result.stdout, /Would you like|Type exactly/);
+const verify = (target) => run(target, "", {}, root, ["--check"]);
+result = verify(newTarget);
+assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+assert.match(result.stdout, /Verified managed Pi configuration/);
+const changedPrompt = path.join(newTarget, "APPEND_SYSTEM.md");
+fs.writeFileSync(changedPrompt, "drift");
+const verificationDidExecute = path.join(newTarget, "check-executed-cli");
+const installedCli = path.join(newTarget, ".pi-runtime", "node_modules", "@earendil-works", "pi-coding-agent", "cli.mjs");
+fs.writeFileSync(installedCli, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(verificationDidExecute)}, "oops");`);
+const incorrectVersion = path.join(newTarget, "npm", "node_modules", "@juicesharp", "rpiv-ask-user-question", "package.json");
+fs.writeFileSync(incorrectVersion, JSON.stringify({ name: "@juicesharp/rpiv-ask-user-question", version: "9.0.0" }));
+const missingPackage = path.join(newTarget, "npm", "node_modules", "@juicesharp", "rpiv-todo", "package.json");
+fs.rmSync(missingPackage);
+result = verify(newTarget);
+assert.notEqual(result.status, 0);
+assert.match(result.stderr, /missing or changed: .*APPEND_SYSTEM\.md/);
+assert.match(result.stderr, /missing or changed installed package: @juicesharp\/rpiv-todo/);
+assert.match(result.stderr, /missing or changed installed package: @juicesharp\/rpiv-ask-user-question/);
+assert.match(result.stderr, /profile-local Pi launchers or runtime are missing or invalid/);
+assert.equal(fs.existsSync(verificationDidExecute), false);
+assert.equal(fs.readFileSync(changedPrompt, "utf8"), "drift", "--check must not repair or write");
+assert.equal(fs.existsSync(missingPackage), false);
+result = run(newTarget, "", {}, root, ["--yes"]);
+assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+assert.equal(verify(newTarget).status, 0);
+
+const sessionOverlapTarget = path.join(temp, "session-overlap", "agent");
+const overlapSessions = path.join(sessionOverlapTarget, "extensions", "sessions");
+fs.mkdirSync(overlapSessions, { recursive: true });
+fs.writeFileSync(path.join(sessionOverlapTarget, "settings.json"), JSON.stringify({ sessionDir: overlapSessions }));
+fs.writeFileSync(path.join(overlapSessions, "chat.jsonl"), "untouched");
+result = run(sessionOverlapTarget, "", {}, root, ["--yes"]);
+assert.notEqual(result.status, 0);
+assert.match(result.stderr, /session directory overlaps managed paths/);
+assert.equal(fs.readFileSync(path.join(overlapSessions, "chat.jsonl"), "utf8"), "untouched");
+
+const linkedTarget = path.join(temp, "session-link", "agent");
+const linkedSessions = path.join(linkedTarget, "extensions", "old-sessions");
+fs.mkdirSync(linkedSessions, { recursive: true });
+fs.writeFileSync(path.join(linkedSessions, "chat.jsonl"), "linked history");
+fs.symlinkSync(linkedSessions, path.join(linkedTarget, "sessions"), "junction");
+result = run(linkedTarget, "", {}, root, ["--yes"]);
+assert.notEqual(result.status, 0);
+assert.match(result.stderr, /preserved link points into a managed path/);
+assert.equal(fs.readFileSync(path.join(linkedTarget, "sessions", "chat.jsonl"), "utf8"), "linked history");
+assert.equal(findArchive(path.dirname(linkedTarget)), undefined);
 
 const dryRun = spawnSync(
   bash,

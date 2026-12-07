@@ -7,21 +7,19 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 const MIN_NODE = [22, 19, 0];
 const installerRoot = path.dirname(fileURLToPath(import.meta.url));
 const payloadRoot = path.join(installerRoot, "payload");
-function isSkillsName(name) {
-  return name.toLowerCase() === "skills";
-}
-const PROFILE_FILES = [
-  "settings.json",
-  "APPEND_SYSTEM.md",
-  "mcp.json",
-  "web-search.json",
-  "hermes-memory-config.json",
-  "extensions/**",
-  "bin/**",
+const RESET_ENTRIES = [
+  "settings.json", "APPEND_SYSTEM.md", "mcp.json", "hermes-memory-config.json",
+  "extensions", "bin/pi", "bin/pi.cmd", ".pi-runtime", "npm",
+];
+const RETIRED_ENTRIES = [
+  "AGENTS.md", "SYSTEM.md", "agents", "prompts", "themes", "web-search.json",
+  "subagents.json", "subagent-extensions",
 ];
 const forbiddenResource =
   /(^|[/\\])(auth\.json|trust\.json|models-store\.json|subagents\.json|run-history|sessions|mcp-cache|mcp-onboarding|node_modules|friday\.md|rtk(?:[-.]|$)|herdr(?:[-.]|$)|orca(?:[-.]|$)|quotas?\.json|zentui(?:\.json|$))([/\\]|$)/i;
@@ -60,12 +58,12 @@ Options:
   --host windows|unix        selected host family (otherwise prompted; detected host is suggested)
   --backup PATH              archive directory (default: target sibling)
   --dry-run                  validate and print the exact plan; never prompt or write
+  --check                    verify the installed profile without reinstalling
+  --yes                      approve reset without prompts (requires explicit --target)
   --help                     show this help
 
-The installer does not accept --yes/--assume-yes: a real confirmation is required.
-Existing managed profile and its sibling web-search.json are archived outside the
-profile, then replaced with a clean allowlist. Credentials, sessions, history and
-caches are never copied. Authentication must be repeated.
+Only managed configuration and retired overrides are archived and replaced.
+Sessions, authentication, user skills and other unmanaged data stay in place.
 `);
 }
 function fail(message) {
@@ -102,14 +100,10 @@ function parseArgs(argv) {
       out.help = true;
       continue;
     }
-    if (arg === "--dry-run") {
-      out.dryRun = true;
+    if (["--dry-run", "--check", "--yes"].includes(arg)) {
+      out[{ "--dry-run": "dryRun", "--check": "check", "--yes": "yes" }[arg]] = true;
       continue;
     }
-    if (arg === "--yes" || arg === "--assume-yes" || arg === "-y")
-      fail(
-        `${arg} is intentionally unsupported; explicit confirmation is required`,
-      );
     const takes = {
       "--target": "target",
       "--settings-template": "settingsTemplate",
@@ -124,6 +118,10 @@ function parseArgs(argv) {
     }
     fail(`unknown option: ${arg}`);
   }
+  if ([out.dryRun, out.check, out.yes].filter(Boolean).length > 1)
+    fail("--dry-run, --check and --yes cannot be combined");
+  if (out.yes && !out.target) fail("--yes requires an explicit --target");
+  if (out.check && out.backup) fail("--check does not take --backup");
   return out;
 }
 let inputInterface;
@@ -184,7 +182,7 @@ export async function chooseHost(opts) {
     fail(`--host must be windows or unix, got ${opts.host}`);
   let host = opts.host;
   if (!host) {
-    host = opts.dryRun
+    host = opts.dryRun || opts.check || opts.yes
       ? detected
       : (await ask(
           `Detected host: ${detected}. Select host family [windows|unix] (Enter accepts ${detected}): `,
@@ -331,17 +329,14 @@ function validatePaths(opts) {
   rejectSymlinkComponents(parent);
   if (fs.existsSync(target) && !fs.statSync(target).isDirectory())
     fail(`unsafe target: expected a directory: ${display(target)}`);
-  if (fs.existsSync(target)) {
-    const skills = fs
-      .readdirSync(target, { withFileTypes: true })
-      .find((entry) => isSkillsName(entry.name));
-    if (skills && fs.lstatSync(path.join(target, skills.name)).isSymbolicLink())
-      fail(
-        `unsafe path: symlink/junction component: ${display(path.join(target, skills.name))}`,
-      );
-  }
+  const bin = path.join(target, "bin");
+  rejectSymlinkComponents(bin);
+  if (fs.existsSync(bin) && !fs.statSync(bin).isDirectory())
+    fail(`unsafe path: expected a directory: ${display(bin)}`);
   const sibling = path.join(parent, "web-search.json");
-  if (fs.existsSync(sibling)) rejectSymlinkComponents(sibling);
+  rejectSymlinkComponents(sibling);
+  if (fs.existsSync(sibling) && !fs.statSync(sibling).isFile())
+    fail(`unsafe sibling config path: expected a file: ${display(sibling)}`);
   const globalConfigs = globalConfigsFor(home);
   for (const { name, file } of globalConfigs) {
     rejectSymlinkComponents(file);
@@ -357,7 +352,7 @@ function validatePaths(opts) {
         ),
     ),
   );
-  if (fs.existsSync(backup))
+  if (!opts.check && fs.existsSync(backup))
     fail(
       `backup path already exists; choose a new --backup path: ${display(backup)}`,
     );
@@ -380,6 +375,56 @@ function validatePaths(opts) {
     backup,
     source: installerRoot,
   };
+}
+function preserveProfileLocations(paths, files, settings) {
+  function preserved(key, name) {
+    const file = path.join(paths.target, name);
+    rejectSymlinkComponents(file);
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return;
+    const text = fs.readFileSync(file, "utf8");
+    try {
+      const value = JSON.parse(text)?.[key];
+      if (typeof value === "string" && value) return value;
+    } catch {
+      // Invalid JSON cannot supply a storage location.
+    }
+  }
+  const sessionDir = preserved("sessionDir", "settings.json");
+  if (sessionDir) settings.sessionDir = sessionDir;
+  const memoryDir = preserved("memoryDir", "hermes-memory-config.json");
+  if (memoryDir) {
+    const config = JSON.parse(payloadText(files, "hermes-memory-config.json"));
+    files["hermes-memory-config.json"] = Buffer.from(`${JSON.stringify({ ...config, memoryDir }, null, 2)}\n`);
+  }
+}
+function validatePreservedLocations(paths, files, settings) {
+  const writes = [
+    ...[...RESET_ENTRIES, ...RETIRED_ENTRIES].map((name) => path.join(paths.target, name)),
+    paths.backup, paths.sibling, ...paths.globalConfigs.map(({ file }) => file),
+  ];
+  const memoryDir = JSON.parse(payloadText(files, "hermes-memory-config.json")).memoryDir;
+  for (const [label, dir] of [
+    ["session directory", settings.sessionDir],
+    ["session directory", process.env.PI_CODING_AGENT_SESSION_DIR],
+    ["memory directory", memoryDir],
+  ]) {
+    if (!dir) continue;
+    const absolute = path.resolve(expandHome(dir));
+    const canonical = fs.existsSync(absolute) ? fs.realpathSync(absolute) : absolute;
+    if (writes.some((file) => overlap(file, absolute) || overlap(file, canonical)))
+      fail(`unsafe overlap: a configured ${label} overlaps managed paths`);
+  }
+  for (const dir of [paths.target, path.join(paths.target, "bin")]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isSymbolicLink()) continue;
+      const link = path.join(dir, entry.name);
+      if (writes.some((file) => norm(file) === norm(link)) || !fs.existsSync(link)) continue;
+      const canonical = fs.realpathSync(link);
+      if (writes.some((file) => isWithin(file, canonical)))
+        fail(`unsafe overlap: preserved link points into a managed path: ${display(link)}`);
+    }
+  }
 }
 function recursivelyRender(value, context, parentKey = "") {
   if (Array.isArray(value))
@@ -452,10 +497,10 @@ function settingsFor(opts, files, paths, host) {
   if (
     packages.some((item) => {
       const source = typeof item === "string" ? item : item && item.source;
-      return typeof source !== "string" || !source.startsWith("npm:");
+      return typeof source !== "string" || !npmPackageName(source);
     })
   )
-    fail("settings template packages must use npm: sources");
+    fail("settings template packages must use npm: sources with a package name");
   if (!packages.length)
     fail(
       "settings template must specify the approved npm packages; refusing an empty package set",
@@ -506,40 +551,50 @@ function payloadText(files, name) {
   if (!files[name]) fail(`local payload is missing ${name}`);
   return files[name].toString("utf8");
 }
+function profileConfig(files, settings, host) {
+  return {
+    ...Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith("extensions/"))),
+    "hermes-memory-config.json": payloadText(files, "hermes-memory-config.json"),
+    "mcp.json": payloadText(files, "config/mcp.json"),
+    "APPEND_SYSTEM.md": renderAppend(payloadText(files, "APPEND_SYSTEM.md"), payloadText(files, `__host-${host}.txt`)),
+    "settings.json": `${JSON.stringify(settings, null, 2)}\n`,
+  };
+}
 async function writePayload(stage, files, settings, host) {
-  for (const [name, data] of Object.entries(files)) {
-    if (
-      name === "settings.template.json" ||
-      name === "README.md" ||
-      name.startsWith("config/") ||
-      name.startsWith("__host-") ||
-      name === "skills" ||
-      name.startsWith("skills/")
-    )
-      continue;
+  for (const [name, data] of Object.entries(profileConfig(files, settings, host))) {
     const out = path.join(stage, name);
     await fsp.mkdir(path.dirname(out), { recursive: true });
     await fsp.writeFile(out, data);
   }
-  await fsp.writeFile(
-    path.join(stage, "mcp.json"),
-    payloadText(files, "config/mcp.json"),
-  );
-  const hostPrompt = payloadText(
-    files,
-    host === "windows" ? "__host-windows.txt" : "__host-unix.txt",
-  );
-  await fsp.writeFile(
-    path.join(stage, "APPEND_SYSTEM.md"),
-    renderAppend(payloadText(files, "APPEND_SYSTEM.md"), hostPrompt),
-  );
-  await fsp.writeFile(
-    path.join(stage, "settings.json"),
-    `${JSON.stringify(settings, null, 2)}\n`,
-  );
+}
+function npmPackageName(source) {
+  return /^npm:((?:@[a-z\d][\w.-]*\/)?[a-z\d][\w.-]*)(?:@.+)?$/i.exec(source)?.[1];
 }
 function packageSource(item) {
   return typeof item === "string" ? item : item.source;
+}
+function packageInventory(profile, name) {
+  const pkg = path.join(profile, "npm", "node_modules", name);
+  const manifest = path.join(pkg, "package.json");
+  rejectSymlinkComponents(manifest);
+  if (!fs.statSync(manifest).isFile()) fail(`invalid package manifest: ${name}`);
+  const metadata = readJson(manifest);
+  if (metadata.name !== name || typeof metadata.version !== "string")
+    fail(`invalid installed package: ${name}`);
+  const files = [];
+  function walk(dir, prefix = "") {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules") continue;
+      const file = `${prefix}${entry.name}`;
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), `${file}/`);
+      else if (entry.isFile()) files.push(file);
+    }
+  }
+  walk(pkg);
+  return { version: metadata.version, files: files.sort() };
+}
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
 }
 function piScript(runtime) {
   const pkg = path.join(
@@ -549,18 +604,24 @@ function piScript(runtime) {
     "pi-coding-agent",
     "package.json",
   );
+  rejectSymlinkComponents(pkg);
+  if (!fs.statSync(pkg).isFile()) fail("invalid Pi package manifest");
   const metadata = readJson(pkg);
-  const bin =
-    typeof metadata.bin === "string" ? metadata.bin : metadata.bin?.pi;
-  if (!bin) fail("installed Pi package does not expose the pi CLI");
-  return path.resolve(path.dirname(pkg), bin);
+  const bin = typeof metadata.bin === "string" ? metadata.bin : metadata.bin?.pi;
+  if (typeof bin !== "string" || !bin) fail("installed Pi package does not expose the pi CLI");
+  const script = path.resolve(path.dirname(pkg), bin);
+  if (!isWithin(path.dirname(pkg), script)) fail("Pi CLI points outside its package");
+  rejectSymlinkComponents(script);
+  if (!fs.statSync(script).isFile()) fail("Pi CLI is not a regular file");
+  return script;
 }
 function runPi(runtime, stage, args) {
   const script = piScript(runtime);
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd: stage,
-    env: { ...process.env, PI_CODING_AGENT_DIR: stage },
-    stdio: "inherit",
+    env: { ...process.env, PI_CODING_AGENT_DIR: stage, PI_CODING_AGENT_SESSION_DIR: path.join(stage, "sessions") },
+    stdio: ["ignore", "inherit", "inherit"],
+    ...(args[0] === "--version" ? { timeout: 10_000 } : {}),
   });
   if (result.error || result.status !== 0)
     fail(
@@ -590,12 +651,25 @@ async function installStage(stage, settings) {
     );
   for (const item of settings.packages)
     runPi(runtime, stage, ["install", packageSource(item)]);
+  runPi(runtime, stage, ["--version"]);
+  const packages = Object.fromEntries(settings.packages.map((item) => {
+    const name = npmPackageName(packageSource(item));
+    return [name, packageInventory(stage, name)];
+  }));
+  await fsp.writeFile(path.join(runtime, "profile-inventory.json"), JSON.stringify({
+    packages,
+    cli: sha256(await fsp.readFile(piScript(runtime))),
+  }));
   await fsp.writeFile(
     path.join(stage, "settings.json"),
     `${JSON.stringify(settings, null, 2)}\n`,
   );
   const bin = path.join(stage, "bin");
   await fsp.mkdir(bin, { recursive: true });
+  for (const [name, content] of Object.entries(profileLaunchers(runtime)))
+    await fsp.writeFile(path.join(bin, name), content, { mode: 0o755 });
+}
+function profileLaunchers(runtime) {
   const cli = piScript(runtime);
   const cliRelative = path
     .relative(
@@ -609,17 +683,16 @@ async function installStage(stage, settings) {
     )
     .replaceAll("\\", "/");
   const launcher = `#!/usr/bin/env sh\nHERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nPROFILE=$(CDPATH= cd -- "$HERE/.." && pwd)\ncase "$(uname -s 2>/dev/null || true)" in MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && PROFILE=$(cygpath -w "$PROFILE");; esac\nexport PI_CODING_AGENT_DIR="$PROFILE"\nexport PATH="$HERE:$PATH"\nexec node "$HERE/../.pi-runtime/node_modules/@earendil-works/pi-coding-agent/${cliRelative}" "$@"\n`;
-  await fsp.writeFile(path.join(bin, "pi"), launcher, { mode: 0o755 });
   const cliWindows = path
     .relative(
       path.join(runtime, "node_modules/@earendil-works/pi-coding-agent"),
       cli,
     )
     .replaceAll("/", "\\");
-  await fsp.writeFile(
-    path.join(bin, "pi.cmd"),
-    `@echo off\r\nset "PATH=%~dp0;%PATH%"\r\nfor %%I in ("%~dp0..") do set "PI_CODING_AGENT_DIR=%%~fI"\r\nnode "%~dp0..\\.pi-runtime\\node_modules\\@earendil-works\\pi-coding-agent\\${cliWindows}" %*\r\n`,
-  );
+  return {
+    pi: launcher,
+    "pi.cmd": `@echo off\r\nset "PATH=%~dp0;%PATH%"\r\nfor %%I in ("%~dp0..") do set "PI_CODING_AGENT_DIR=%%~fI"\r\nnode "%~dp0..\\.pi-runtime\\node_modules\\@earendil-works\\pi-coding-agent\\${cliWindows}" %*\r\n`,
+  };
 }
 function printRtkGuidance() {
   console.log("Optional RTK setup (manual only):");
@@ -633,18 +706,18 @@ const installConfirmation =
 function scopeText(paths, settings, host) {
   return [
     `Selected host: ${host}${host === detectedHost() ? "" : " (dry-run simulation only)"}`,
-    "WARNING: this replaces the managed Pi profile and managed external configs; it does not merge configuration.",
+    "WARNING: this resets managed Pi config and packages; it does not merge configuration.",
     `Target profile: ${display(paths.target)}`,
     `Sibling managed config: ${display(paths.sibling)}`,
     ...paths.globalConfigs.map(
       ({ name, file }) => `Global ${name} config: ${display(file)}`,
     ),
     `Old profile/config archive (outside target): ${display(paths.backup)}`,
-    `Clean allowlist: ${PROFILE_FILES.join(", ")}`,
+    `Managed profile entries: ${RESET_ENTRIES.join(", ")}`,
+    `Retired profile overrides: ${RETIRED_ENTRIES.join(", ")}`,
     `Latest package installs: ${settings.packages.map(packageSource).join(", ")}`,
     "RTK: not bundled or installed; install and configure it manually after setup if needed.",
-    "Not copied: auth/login state, history/sessions, caches, MCP metadata, old roles, old custom agents, friday prompt.",
-    "Authentication/login must be repeated after installation.",
+    "Preserved in place: sessions, login, provider models, skills, memory and other unmanaged data. Existing sessionDir and memoryDir stay configured.",
   ].join("\n");
 }
 async function chooseRtkGuidance() {
@@ -715,45 +788,27 @@ async function writeGlobalConfigAtomic(config, content) {
     throw error;
   }
 }
-async function moveProfileToArchive(paths, activation) {
-  await fsp.mkdir(path.join(paths.backup, "profile"), { recursive: true });
-  for (const entry of await fsp.readdir(paths.target, {
-    withFileTypes: true,
-  })) {
-    if (isSkillsName(entry.name)) continue;
-    await fsp.rename(
-      path.join(paths.target, entry.name),
-      path.join(paths.backup, "profile", entry.name),
-    );
-    activation.moved.push(entry.name);
-  }
-}
 async function activateProfile(paths, stage, activation) {
-  if (!fs.existsSync(paths.target)) {
-    for (const entry of await fsp.readdir(stage, { withFileTypes: true }))
-      if (isSkillsName(entry.name))
-        await fsp.rm(path.join(stage, entry.name), {
-          recursive: true,
-          force: true,
-        });
-    await fsp.rename(stage, paths.target);
-    activation.created = true;
-    return;
+  rejectSymlinkComponents(path.join(paths.target, "bin"));
+  const snapshot = path.join(paths.backup, "profile");
+  for (const name of [...RESET_ENTRIES, ...RETIRED_ENTRIES]) {
+    const original = path.join(paths.target, name);
+    if (!fs.lstatSync(original, { throwIfNoEntry: false })) continue;
+    const saved = path.join(snapshot, name);
+    await fsp.mkdir(path.dirname(saved), { recursive: true });
+    await fsp.rename(original, saved);
+    activation.moved.push(name);
   }
-  await moveProfileToArchive(paths, activation);
-  for (const entry of await fsp.readdir(stage, { withFileTypes: true })) {
-    if (isSkillsName(entry.name)) {
-      await fsp.rm(path.join(stage, entry.name), {
-        recursive: true,
-        force: true,
-      });
-      continue;
-    }
-    await fsp.rename(
-      path.join(stage, entry.name),
-      path.join(paths.target, entry.name),
-    );
-    activation.added.push(entry.name);
+  for (const name of RESET_ENTRIES) {
+    const staged = path.join(stage, name);
+    if (!fs.lstatSync(staged, { throwIfNoEntry: false })) continue;
+    const destination = path.join(paths.target, name);
+    const dir = path.dirname(destination);
+    const missing = missingDirs(dir);
+    await fsp.mkdir(dir, { recursive: true });
+    activation.createdDirs.unshift(...missing);
+    await fsp.rename(staged, destination);
+    activation.added.push(name);
   }
 }
 async function rollback(paths, state) {
@@ -781,23 +836,29 @@ async function rollback(paths, state) {
     await attempt("temporary sibling cleanup", () =>
       fsp.rm(siblingTemporary, { force: true }),
     );
-  if (activation.created)
-    await attempt("remove new profile", () =>
-      fsp.rm(paths.target, { recursive: true, force: true }),
-    );
-  else {
-    for (const name of [...activation.added].reverse())
-      await attempt(`remove new profile entry ${name}`, () =>
-        fsp.rm(path.join(paths.target, name), { recursive: true, force: true }),
-      );
-    await attempt("restore original profile", async () => {
-      for (const name of [...activation.moved].reverse())
-        await fsp.rename(
-          path.join(paths.backup, "profile", name),
-          path.join(paths.target, name),
-        );
+  for (const name of [...activation.added].reverse())
+    await attempt(`remove new profile entry ${name}`, () => {
+      const file = path.join(paths.target, name);
+      rejectSymlinkComponents(path.dirname(file));
+      return fsp.rm(file, { recursive: true, force: true });
     });
-  }
+  for (const name of [...activation.moved].reverse())
+    await attempt(`restore original profile entry ${name}`, () => {
+      const file = path.join(paths.target, name);
+      const saved = path.join(paths.backup, "profile", name);
+      rejectSymlinkComponents(path.dirname(file));
+      rejectSymlinkComponents(path.dirname(saved));
+      return fsp.rename(saved, file);
+    });
+  for (const dir of activation.createdDirs)
+    await attempt(`remove created profile directory ${display(dir)}`, async () => {
+      rejectSymlinkComponents(dir);
+      try {
+        await fsp.rmdir(dir);
+      } catch (error) {
+        if (!["ENOENT", "ENOTEMPTY"].includes(error.code)) throw error;
+      }
+    });
   if (newSibling)
     await attempt("remove new sibling config", () =>
       fsp.rm(paths.sibling, { force: true }),
@@ -837,12 +898,91 @@ async function rollback(paths, state) {
   }
   return errors;
 }
+function checkProfile(paths, files, settings, host) {
+  const issues = [];
+  const check = (label, predicate) => {
+    try {
+      if (predicate()) return;
+    } catch {}
+    issues.push(label);
+  };
+  const read = (file) => {
+    rejectSymlinkComponents(file);
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
+      fail("expected a regular file");
+    return fs.readFileSync(file);
+  };
+  const compareFile = (file, expected) =>
+    check(`missing or changed: ${display(file)}`, () =>
+      read(file).equals(Buffer.from(expected)),
+    );
+  const profile = (...names) => path.join(paths.target, ...names);
+  const config = profileConfig(files, settings, host);
+  for (const [name, content] of Object.entries(config)) {
+    if (name !== "settings.json") compareFile(profile(name), content);
+  }
+  check(`missing or changed: ${display(profile("settings.json"))}`, () => {
+    const actual = JSON.parse(read(profile("settings.json")).toString("utf8"));
+    for (const key of ["lastChangelogVersion", "extensionChangelogVersions"])
+      if (!Object.hasOwn(settings, key)) delete actual[key];
+    return isDeepStrictEqual(actual, settings);
+  });
+  compareFile(paths.sibling, payloadText(files, "config/web-search.json"));
+  for (const { file, payload } of paths.globalConfigs)
+    compareFile(file, payloadText(files, payload));
+  for (const name of RETIRED_ENTRIES)
+    check(`unmanaged override still active: ${display(profile(name))}`, () =>
+      !fs.lstatSync(profile(name), { throwIfNoEntry: false }),
+    );
+  check(`unexpected entries in ${display(profile("extensions"))}`, () => {
+    const dir = profile("extensions");
+    rejectSymlinkComponents(dir);
+    return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+      .every((entry) => {
+        const name = path.relative(paths.target, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+        return entry.isDirectory()
+          ? Object.keys(config).some((file) => file.startsWith(`${name}/`))
+          : entry.isFile() && Object.hasOwn(config, name);
+      });
+  });
+  let inventory;
+  check("profile package inventory is missing or invalid", () => {
+    inventory = JSON.parse(read(profile(".pi-runtime", "profile-inventory.json")));
+    return typeof inventory?.cli === "string" &&
+      Object.keys(inventory.packages).length === new Set(settings.packages.map((item) => npmPackageName(packageSource(item)))).size;
+  });
+  for (const item of settings.packages) {
+    const name = npmPackageName(packageSource(item));
+    check(`missing or changed installed package: ${name}`, () =>
+      Object.hasOwn(inventory?.packages ?? {}, name) &&
+        isDeepStrictEqual(packageInventory(paths.target, name), inventory.packages[name]),
+    );
+  }
+  const runtime = profile(".pi-runtime");
+  check("profile-local Pi launchers or runtime are missing or invalid", () => {
+    const cli = piScript(runtime);
+    for (const [name, content] of Object.entries(profileLaunchers(runtime))) {
+      const file = profile("bin", name);
+      if (!read(file).equals(Buffer.from(content))) return false;
+      if (name === "pi" && process.platform !== "win32") fs.accessSync(file, fs.constants.X_OK);
+    }
+    return sha256(read(cli)) === inventory?.cli;
+  });
+  if (issues.length) fail(`profile verification failed:\n- ${issues.join("\n- ")}`);
+}
 export async function install(opts) {
   nodeCheck();
   const files = filesUnder(payloadRoot);
   const host = await chooseHost(opts);
   const paths = validatePaths(opts);
   const { settings, packages } = settingsFor(opts, files, paths, host);
+  preserveProfileLocations(paths, files, settings);
+  if (opts.check) {
+    checkProfile(paths, files, settings, host);
+    console.log(`Verified managed Pi configuration at ${display(paths.target)}.`);
+    return;
+  }
+  validatePreservedLocations(paths, files, settings);
   if (opts.dryRun) {
     console.log(scopeText(paths, settings, host));
     console.log(installConfirmation);
@@ -850,8 +990,8 @@ export async function install(opts) {
     return;
   }
   console.log(scopeText(paths, { packages }, host));
-  const rtkGuidance = await chooseRtkGuidance();
-  if (rtkGuidance === null || !(await confirm(installConfirmation))) {
+  const rtkGuidance = !opts.yes && (await chooseRtkGuidance());
+  if (!opts.yes && (rtkGuidance === null || !(await confirm(installConfirmation)))) {
     console.log(
       "Cancelled; no target, managed configs, archive, downloads, or installs were changed.",
     );
@@ -863,7 +1003,8 @@ export async function install(opts) {
     path.join(path.dirname(paths.target), ".pi-portable-stage-"),
   );
   const state = {
-    activation: { created: false, moved: [], added: [] },
+    backupCreated: false,
+    activation: { createdDirs: [], moved: [], added: [] },
     movedSibling: false,
     newSibling: false,
     siblingTemporary: undefined,
@@ -872,7 +1013,11 @@ export async function install(opts) {
   try {
     await writePayload(stage, files, settings, host);
     await installStage(stage, settings);
-    await fsp.mkdir(paths.backup, { recursive: true });
+    validatePaths({ ...opts, backup: paths.backup });
+    validatePreservedLocations(paths, files, settings);
+    await fsp.mkdir(path.dirname(paths.backup), { recursive: true });
+    await fsp.mkdir(paths.backup, { mode: 0o700 });
+    state.backupCreated = true;
     await activateProfile(paths, stage, state.activation);
     if (fs.existsSync(stage))
       await fsp.rm(stage, { recursive: true, force: true });
@@ -920,9 +1065,10 @@ export async function install(opts) {
       state.siblingTemporary = error.siblingTemporary;
       throw error;
     }
+    checkProfile(paths, files, settings, host);
     await fsp.writeFile(
       path.join(paths.backup, "INSTALL-MANIFEST.json"),
-      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), globalConfigs: Object.fromEntries(paths.globalConfigs.map(({ name, file }) => [name, display(file)])), packages, archivedAt: new Date().toISOString(), retired: ["subagents.json", "subagent-extensions/luna-fast.ts", "prompts/friday.md"] }, null, 2)}\n`,
+      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), globalConfigs: Object.fromEntries(paths.globalConfigs.map(({ name, file }) => [name, display(file)])), packages, archivedAt: new Date().toISOString(), retired: RETIRED_ENTRIES, archivedProfileEntries: state.activation.moved }, null, 2)}\n`,
     );
     console.log(`Installed clean profile at ${display(paths.target)}.`);
     for (const { name, file } of paths.globalConfigs)
@@ -954,7 +1100,7 @@ export async function install(opts) {
     }
     const recovery = rollbackErrors.length
       ? `ROLLBACK INCOMPLETE; Archive: ${display(paths.backup)}; recover manually: ${rollbackErrors.join("; ")}`
-      : `Original profile/config restored where present; archive retained at ${display(paths.backup)}`;
+      : `Original profile/config restored where present${state.backupCreated ? `; archive retained at ${display(paths.backup)}` : "; no archive created"}`;
     fail(`INSTALL FAILED; ${recovery}. ${error.message}`);
   }
 }
