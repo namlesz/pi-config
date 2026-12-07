@@ -65,10 +65,6 @@ Ponytail is installed as the npm package `@dietrichgebert/ponytail` from the set
 
 `payload/hermes-memory-config.json` is installed into the profile: background memory review, session flush, correction save and consolidation run on GPT-6 Luna with medium thinking (`llmModelOverride`, `llmThinkingOverride`) instead of the session model, and the extension's procedural skills are off (`skillsEnabled: false`). Review frequency keeps the package defaults.
 
-### Todo guidance
-
-The reference setup replaces `rpiv-todo`'s built-in prompt guidelines with a shorter set in `~/.config/rpiv-todo/config.json` (outside the profile, not installed by the engine). A copy is kept in `payload/config/rpiv-todo.json`; copy it there manually and run `/reload`. It limits `todo` to 3+ step work and sends a finished task's completion and the next task's start in one message.
-
 ## Optional tools (manual installation)
 
 No tools below are installed or copied by these recommendations. Install only those needed for your projects, using binaries appropriate to the host OS. Pi Lens may manage some tools separately; check availability first rather than installing duplicates.
