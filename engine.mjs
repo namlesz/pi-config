@@ -20,7 +20,6 @@ const PROFILE_FILES = [
   "mcp.json",
   "web-search.json",
   "hermes-memory-config.json",
-  "agents/**",
   "extensions/**",
   "bin/**",
 ];
@@ -644,7 +643,7 @@ function scopeText(paths, settings, host) {
     `Clean allowlist: ${PROFILE_FILES.join(", ")}`,
     `Latest package installs: ${settings.packages.map(packageSource).join(", ")}`,
     "RTK: not bundled or installed; install and configure it manually after setup if needed.",
-    "Not copied: auth/login state, history/sessions, caches, MCP metadata, old roles, old custom agents (bundled agents/ is installed fresh), friday prompt.",
+    "Not copied: auth/login state, history/sessions, caches, MCP metadata, old roles, old custom agents, friday prompt.",
     "Authentication/login must be repeated after installation.",
   ].join("\n");
 }

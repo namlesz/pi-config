@@ -182,6 +182,9 @@ fs.writeFileSync(installedGlobalConfig("rpiv-todo"), "old todo config");
 fs.mkdirSync(path.join(existingTarget, "skills"), { recursive: true });
 fs.writeFileSync(path.join(existingTarget, "stale.txt"), "remove");
 fs.writeFileSync(path.join(existingTarget, "auth.json"), "archive");
+const oldScout = path.join(existingTarget, "agents", "scout.md");
+fs.mkdirSync(path.dirname(oldScout), { recursive: true });
+fs.writeFileSync(oldScout, "old custom scout");
 fs.writeFileSync(
   path.join(existingTarget, "skills", "keep.txt"),
   "keep exactly",
@@ -204,6 +207,7 @@ assert.equal(
 );
 assert.equal(fs.existsSync(path.join(existingTarget, "stale.txt")), false);
 assert.equal(fs.existsSync(path.join(existingTarget, "auth.json")), false);
+assert.equal(fs.existsSync(oldScout), false);
 assert.ok(fs.existsSync(path.join(existingTarget, "settings.json")));
 assert.deepEqual(
   JSON.parse(

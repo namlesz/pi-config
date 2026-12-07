@@ -32,13 +32,9 @@ Credentials, sessions/history, caches, secrets, old roles, and retired resources
 
 The package set includes `pi-cc-extensions` and `cc-safety-net`; `@buyong/pi-claude-bridge` is no longer included. The template omits `enabledModels`; each user chooses their own model list. No machine-specific configuration is bundled. Zentui and `pi-jev-skill-suggester` are no longer included. Pi Lens rule-authoring skills and the subagent `council-mode` skill are filtered out.
 
-## Bundled subagent definitions
+## Subagents
 
-`payload/agents/` is installed as the profile's `agents/` directory:
-
-- `scout.md` shadows the bundled pi-subagents scout with a shorter, conclusion-first report (about 60 lines, short code quotes) so the parent's context stays small. Package updates to the bundled scout prompt do not reach it.
-
-`APPEND_SYSTEM.md` routes delegation to these roles.
+`APPEND_SYSTEM.md` routes delegation to roles bundled with pi-subagents. The installer does not ship custom agent definitions.
 
 `payload/extensions/subagent/config.json` is installed as the pi-subagents config: compact inline tool display and fleet view, plus `disabledFeatures` that remove agent management, external machines, missions, Herdr panes, session sharing to GitHub Gist, and spawn-budget grants from the `subagent` tool.
 
