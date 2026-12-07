@@ -1,0 +1,10 @@
+{
+  "guidance": {
+    "promptGuidelines": [
+      "Use `todo` only for work with 4+ distinct steps or an explicit task list from the user; skip it otherwise.",
+      "Never spend a turn only on `todo`: send status updates in the same message as the next work tool call, and create all tasks in one call with tasks: [{subject}, ...].",
+      "Keep at most one task in_progress. Never mark a task completed while checks fail or the work is partial; add a task for the blocker.",
+      "Change status with action update, id and status (activeForm optional)."
+    ]
+  }
+}

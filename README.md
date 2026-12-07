@@ -14,6 +14,16 @@ The default target is `$PI_CODING_AGENT_DIR` or `~/.pi/agent`; use `--target PAT
 
 The installer also writes the bundled Pi Lens user configuration to `~/.pi-lens/config.json` (or `%USERPROFILE%\\.pi-lens\\config.json` on Windows). The current profile keeps lazy tools enabled with `tools.lazy: true`, disables automatic context injection and startup project scans, enables shared-checkout protection, actionable warning reports without LSP code-action lookups (`includeLspCodeActions: false`), and footer issue counts (`ui.issuesStatus`). Rarely used navigation tools (`symbol_search`, `effective_config`, `project_report`, `module_report`, `read_symbol`, `read_enclosing`) are disabled through `tools.<name>.enabled: false`, so their schemas stay out of every request; `lens_diagnostics` stays on. Automatic LSP quick-fix application (`actionableWarnings.autoFix`) and lint autofix (`autofix.enabled`) are disabled, so pi-lens never rewrites files an agent writes. With context injection off, turn-end findings are not inserted into the model's requests (keeping the prompt cache intact); the agent reads them on demand through `lens_diagnostics`, while per-edit diagnostics still arrive in edit tool results.
 
+It writes three more global package configs the same way (archived first, restored on failure), at the XDG config path each package reads (`$XDG_CONFIG_HOME` when absolute, otherwise `~/.config`; always `%USERPROFILE%\\.config` on Windows):
+
+- `pi-hashline-edit-pro/config.json`: `copyMoveEnabled: false`, so the rarely used `copy` and `move` tools and their rules stay out of every request. Other hashline settings keep their defaults.
+- `rpiv-todo/config.json`: shorter `todo` guidance than the package's nine built-in rules. It limits `todo` to work with 4+ steps and sends status updates together with the next work call instead of spending turns on them.
+- `rpiv-ask-user-question/config.json`: two short guidelines in place of the four built-in ones.
+
+## Token economy
+
+The profile is tuned to spend fewer turns and a smaller fixed prompt. In local sessions the prompt cache already hit about 97%, so most of the cost came from re-reading the whole cached context on every turn. `APPEND_SYSTEM.md` therefore asks for independent tool calls in one message, no re-reading of context the agent already has, `grep` before ranged `read`s, and replies that lead with the result. Together with the global configs above and Hermes' compact memory policy, this removes about 8,000 characters from the fixed system prompt and tool list.
+
 Credentials, sessions/history, caches, secrets, old roles, and retired resources are never shipped or copied into the new profile. Authentication must be repeated. Existing target skills are neither installed nor removed. Orca/Herdr desktop applications are not installed.
 
 ## Reference settings
@@ -63,7 +73,7 @@ Ponytail is installed as the npm package `@dietrichgebert/ponytail` from the set
 
 `pi-hermes-memory` is installed fresh. Memory it stored in the old profile is archived with the rest of the profile and is not copied into the new one.
 
-`payload/hermes-memory-config.json` is installed into the profile: background memory review, session flush, correction save and consolidation run on GPT-6 Luna with medium thinking (`llmModelOverride`, `llmThinkingOverride`) instead of the session model, and the extension's procedural skills are off (`skillsEnabled: false`). Review frequency keeps the package defaults.
+`payload/hermes-memory-config.json` is installed into the profile: background memory review, session flush, correction save and consolidation run on GPT-6 Luna with medium thinking (`llmModelOverride`, `llmThinkingOverride`) instead of the session model, and the extension's procedural skills are off (`skillsEnabled: false`), and the shorter built-in memory policy is used (`memoryPolicyStyle: "compact"`). Review frequency keeps the package defaults.
 
 ## Optional tools (manual installation)
 

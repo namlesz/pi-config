@@ -5,10 +5,13 @@
 {{HOST_ENVIRONMENT}}
 - Search narrowly; skip `.git`, dependencies and build output.
 
-## Context economy
+## Turn and context economy
 
-- In codemode, return only the lines, matches or summaries the next step needs, not raw tool dumps; a complete short file is fine. Default to grep, then read with `offset`/`limit`.
-- Start codemode scripts with `// @options: {"max_output_tokens": 5000}` as a safety cap; raise it only when the full text is needed.
+- Every turn re-reads the whole context, so spend fewer turns: send independent tool calls together in one message; use codemode to chain dependent calls or filter large output.
+- Act once you have enough information. Do not re-read files, rerun searches or re-check results already in context.
+- Locate with grep/find first, then read only the needed range with `offset`/`limit`; read a whole file only when it is short or you need all of it.
+- In codemode, return only the lines, matches or summaries the next step needs, not raw tool dumps. Start scripts with `// @options: {"max_output_tokens": 5000}`; raise it only when the full text is needed.
+- Lead replies with the answer or result; do not restate the request or narrate steps.
 
 ## Approval
 
@@ -30,5 +33,5 @@
 
 - Follow the project's test setup; targeted checks first. Report checks truthfully; never weaken tests.
 - Fresh-context review only for risky diffs: public API/data formats, security/auth, concurrency, migrations, large non-mechanical multi-module changes. Verify each finding before applying it and rerun affected checks.
-- End with a short report: changed paths, git actions, checks and results, skipped validation, risks.
+- After changes, end with a short report: changed paths, git actions, checks and results, then one line on skipped validation and risks (this is also ponytail's closing line).
 - Use Mermaid in replies when a diagram clarifies; no diagram files unless asked.

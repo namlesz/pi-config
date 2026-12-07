@@ -282,6 +282,34 @@ function rejectSymlinkComponents(target) {
     }
   }
 }
+/** Global package configs outside the profile, at the paths each package reads (XDG_CONFIG_HOME when absolute, off Windows). */
+function globalConfigsFor(home) {
+  const xdg = process.env.XDG_CONFIG_HOME;
+  const configHome =
+    process.platform !== "win32" && xdg && path.isAbsolute(xdg)
+      ? path.resolve(xdg)
+      : path.join(home, ".config");
+  return [
+    ["pi-lens", path.join(home, ".pi-lens")],
+    ["pi-hashline-edit-pro", path.join(configHome, "pi-hashline-edit-pro")],
+    ["rpiv-todo", path.join(configHome, "rpiv-todo")],
+    ["rpiv-ask-user-question", path.join(configHome, "rpiv-ask-user-question")],
+  ].map(([name, dir]) => ({
+    name,
+    dir,
+    file: path.join(dir, "config.json"),
+    payload: `config/${name}.json`,
+  }));
+}
+/** Directories from `dir` up to (not including) the first existing ancestor, deepest first. */
+function missingDirs(dir) {
+  const missing = [];
+  for (let current = dir; !fs.existsSync(current); current = path.dirname(current)) {
+    if (path.dirname(current) === current) break;
+    missing.push(current);
+  }
+  return missing;
+}
 function validatePaths(opts) {
   const home = path.resolve(os.homedir());
   const target = path.resolve(
@@ -315,13 +343,12 @@ function validatePaths(opts) {
   }
   const sibling = path.join(parent, "web-search.json");
   if (fs.existsSync(sibling)) rejectSymlinkComponents(sibling);
-  const lensDir = path.join(home, ".pi-lens");
-  const lensConfig = path.join(lensDir, "config.json");
-  rejectSymlinkComponents(lensConfig);
-  if (fs.existsSync(lensConfig) && !fs.statSync(lensConfig).isFile())
-    fail(
-      `unsafe pi-lens config path: expected a file: ${display(lensConfig)}`,
-    );
+  const globalConfigs = globalConfigsFor(home);
+  for (const { name, file } of globalConfigs) {
+    rejectSymlinkComponents(file);
+    if (fs.existsSync(file) && !fs.statSync(file).isFile())
+      fail(`unsafe ${name} config path: expected a file: ${display(file)}`);
+  }
   const backup = path.resolve(
     expandHome(
       opts.backup ||
@@ -342,19 +369,15 @@ function validatePaths(opts) {
     fail("unsafe overlap: target and backup overlap");
   if (overlap(target, sibling) || overlap(backup, sibling))
     fail("unsafe overlap: sibling path overlaps target or backup");
-  if (
-    overlap(target, lensConfig) ||
-    overlap(backup, lensConfig) ||
-    overlap(sibling, lensConfig)
-  )
-    fail("unsafe overlap: pi-lens config overlaps managed paths");
+  for (const { name, file } of globalConfigs)
+    if (overlap(target, file) || overlap(backup, file) || overlap(sibling, file))
+      fail(`unsafe overlap: ${name} config overlaps managed paths`);
   return {
     home,
     target,
     parent,
     sibling,
-    lensDir,
-    lensConfig,
+    globalConfigs,
     backup,
     source: installerRoot,
   };
@@ -614,7 +637,9 @@ function scopeText(paths, settings, host) {
     "WARNING: this replaces the managed Pi profile and managed external configs; it does not merge configuration.",
     `Target profile: ${display(paths.target)}`,
     `Sibling managed config: ${display(paths.sibling)}`,
-    `Global pi-lens config: ${display(paths.lensConfig)}`,
+    ...paths.globalConfigs.map(
+      ({ name, file }) => `Global ${name} config: ${display(file)}`,
+    ),
     `Old profile/config archive (outside target): ${display(paths.backup)}`,
     `Clean allowlist: ${PROFILE_FILES.join(", ")}`,
     `Latest package installs: ${settings.packages.map(packageSource).join(", ")}`,
@@ -672,21 +697,21 @@ async function moveFilePortable(source, destination) {
     throw error;
   }
 }
-async function writeLensConfigAtomic(paths, content) {
-  await fsp.mkdir(paths.lensDir, { recursive: true });
+async function writeGlobalConfigAtomic(config, content) {
+  await fsp.mkdir(config.dir, { recursive: true });
   const temporary = path.join(
-    paths.lensDir,
-    `.pi-lens-config-${process.pid}-${Math.random().toString(36).slice(2)}.tmp`,
+    config.dir,
+    `.${config.name}-config-${process.pid}-${Math.random().toString(36).slice(2)}.tmp`,
   );
   try {
     await fsp.writeFile(temporary, content, { flag: "wx" });
-    await fsp.rename(temporary, paths.lensConfig);
+    await fsp.rename(temporary, config.file);
   } catch (error) {
-    error.lensTemporary = temporary;
+    error.configTemporary = temporary;
     try {
       await fsp.rm(temporary, { force: true });
     } catch (cleanupError) {
-      error.lensTemporaryCleanup = cleanupError;
+      error.configTemporaryCleanup = cleanupError;
     }
     throw error;
   }
@@ -738,10 +763,7 @@ async function rollback(paths, state) {
     movedSibling,
     newSibling,
     siblingTemporary,
-    movedLensConfig,
-    newLensConfig,
-    lensTemporary,
-    lensDirCreated,
+    globalConfigs,
   } = state;
   const errors = [];
   const attempt = async (label, action) => {
@@ -785,30 +807,35 @@ async function rollback(paths, state) {
     await attempt("restore original sibling config", () =>
       fsp.rename(path.join(paths.backup, "web-search.json"), paths.sibling),
     );
-  if (lensTemporary)
-    await attempt("temporary pi-lens config cleanup", () =>
-      fsp.rm(lensTemporary, { force: true }),
-    );
-  if (newLensConfig)
-    await attempt("remove new pi-lens config", () =>
-      fsp.rm(paths.lensConfig, { force: true }),
-    );
-  if (movedLensConfig)
-    await attempt("restore original pi-lens config", async () => {
-      await fsp.mkdir(paths.lensDir, { recursive: true });
-      await moveFilePortable(
-        path.join(paths.backup, "pi-lens", "config.json"),
-        paths.lensConfig,
+  for (const entry of [...globalConfigs].reverse()) {
+    const { config } = entry;
+    if (entry.temporary)
+      await attempt(`temporary ${config.name} config cleanup`, () =>
+        fsp.rm(entry.temporary, { force: true }),
       );
-    });
-  if (lensDirCreated)
-    await attempt("remove created pi-lens directory", async () => {
-      try {
-        await fsp.rmdir(paths.lensDir);
-      } catch (error) {
-        if (!["ENOENT", "ENOTEMPTY"].includes(error.code)) throw error;
-      }
-    });
+    if (entry.written)
+      await attempt(`remove new ${config.name} config`, () =>
+        fsp.rm(config.file, { force: true }),
+      );
+    if (entry.moved)
+      await attempt(`restore original ${config.name} config`, async () => {
+        await fsp.mkdir(config.dir, { recursive: true });
+        await moveFilePortable(
+          path.join(paths.backup, config.name, "config.json"),
+          config.file,
+        );
+      });
+    if (entry.createdDirs.length)
+      await attempt(`remove created ${config.name} directory`, async () => {
+        for (const dir of entry.createdDirs) {
+          try {
+            await fsp.rmdir(dir);
+          } catch (error) {
+            if (!["ENOENT", "ENOTEMPTY"].includes(error.code)) throw error;
+          }
+        }
+      });
+  }
   return errors;
 }
 export async function install(opts) {
@@ -841,10 +868,7 @@ export async function install(opts) {
     movedSibling: false,
     newSibling: false,
     siblingTemporary: undefined,
-    movedLensConfig: false,
-    newLensConfig: false,
-    lensTemporary: undefined,
-    lensDirCreated: false,
+    globalConfigs: [],
   };
   try {
     await writePayload(stage, files, settings, host);
@@ -853,24 +877,32 @@ export async function install(opts) {
     await activateProfile(paths, stage, state.activation);
     if (fs.existsSync(stage))
       await fsp.rm(stage, { recursive: true, force: true });
-    state.lensDirCreated = !fs.existsSync(paths.lensDir);
-    if (fs.existsSync(paths.lensConfig)) {
-      await fsp.mkdir(path.join(paths.backup, "pi-lens"), { recursive: true });
-      await moveFilePortable(
-        paths.lensConfig,
-        path.join(paths.backup, "pi-lens", "config.json"),
-      );
-      state.movedLensConfig = true;
-    }
-    try {
-      await writeLensConfigAtomic(
-        paths,
-        payloadText(files, "config/pi-lens.json"),
-      );
-      state.newLensConfig = true;
-    } catch (error) {
-      state.lensTemporary = error.lensTemporary;
-      throw error;
+    for (const config of paths.globalConfigs) {
+      const entry = {
+        config,
+        createdDirs: missingDirs(config.dir),
+        moved: false,
+        written: false,
+        temporary: undefined,
+      };
+      state.globalConfigs.push(entry);
+      if (fs.existsSync(config.file)) {
+        await fsp.mkdir(path.join(paths.backup, config.name), {
+          recursive: true,
+        });
+        await moveFilePortable(
+          config.file,
+          path.join(paths.backup, config.name, "config.json"),
+        );
+        entry.moved = true;
+      }
+      try {
+        await writeGlobalConfigAtomic(config, payloadText(files, config.payload));
+        entry.written = true;
+      } catch (error) {
+        entry.temporary = error.configTemporary;
+        throw error;
+      }
     }
     if (fs.existsSync(paths.sibling)) {
       await fsp.rename(
@@ -891,10 +923,11 @@ export async function install(opts) {
     }
     await fsp.writeFile(
       path.join(paths.backup, "INSTALL-MANIFEST.json"),
-      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), lensConfig: display(paths.lensConfig), packages, archivedAt: new Date().toISOString(), retired: ["subagents.json", "subagent-extensions/luna-fast.ts", "prompts/friday.md"] }, null, 2)}\n`,
+      `${JSON.stringify({ target: display(paths.target), sibling: display(paths.sibling), globalConfigs: Object.fromEntries(paths.globalConfigs.map(({ name, file }) => [name, display(file)])), packages, archivedAt: new Date().toISOString(), retired: ["subagents.json", "subagent-extensions/luna-fast.ts", "prompts/friday.md"] }, null, 2)}\n`,
     );
     console.log(`Installed clean profile at ${display(paths.target)}.`);
-    console.log(`Installed pi-lens config at ${display(paths.lensConfig)}.`);
+    for (const { name, file } of paths.globalConfigs)
+      console.log(`Installed ${name} config at ${display(file)}.`);
     console.log(`Archive preserved at ${display(paths.backup)}.`);
     console.log(
       `Add ${display(path.join(paths.target, "bin"))} to PATH to use the profile-local pi.`,
@@ -906,9 +939,9 @@ export async function install(opts) {
       rollbackErrors.push(
         `temporary sibling cleanup: ${error.siblingTemporaryCleanup.message}`,
       );
-    if (error.lensTemporaryCleanup)
+    if (error.configTemporaryCleanup)
       rollbackErrors.push(
-        `temporary pi-lens config cleanup: ${error.lensTemporaryCleanup.message}`,
+        `temporary global config cleanup: ${error.configTemporaryCleanup.message}`,
       );
     if (error.portableMoveCleanup)
       rollbackErrors.push(

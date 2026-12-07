@@ -53,6 +53,25 @@ const hermesConfigJson = JSON.parse(
   fs.readFileSync(path.join(payloadRoot, "hermes-memory-config.json"), "utf8"),
 );
 assert.equal(hermesConfigJson.llmModelOverride, "openai-codex/gpt-6-luna");
+assert.equal(hermesConfigJson.memoryPolicyStyle, "compact");
+const globalConfigNames = [
+  "pi-hashline-edit-pro",
+  "rpiv-todo",
+  "rpiv-ask-user-question",
+];
+const globalConfigJson = Object.fromEntries(
+  globalConfigNames.map((name) => [
+    name,
+    JSON.parse(
+      fs.readFileSync(path.join(payloadRoot, "config", `${name}.json`), "utf8"),
+    ),
+  ]),
+);
+assert.equal(globalConfigJson["pi-hashline-edit-pro"].copyMoveEnabled, false);
+assert.ok(globalConfigJson["rpiv-todo"].guidance.promptGuidelines.length > 0);
+assert.ok(
+  globalConfigJson["rpiv-ask-user-question"].guidance.promptGuidelines.length > 0,
+);
 
 const temp = fs.mkdtempSync(
   path.join(fs.realpathSync(os.tmpdir()), "pi-portable-installer-test-"),
@@ -121,6 +140,7 @@ function run(target, input, extra = {}, cwd = root) {
         ...baseEnv,
         HOME: fakeHome,
         USERPROFILE: fakeHome,
+        XDG_CONFIG_HOME: "",
         ...extra,
       },
     },
@@ -153,6 +173,12 @@ const existingSibling = path.join(existingRoot, "web-search.json");
 const installedLensConfig = path.join(fakeHome, ".pi-lens", "config.json");
 fs.mkdirSync(path.dirname(installedLensConfig), { recursive: true });
 fs.writeFileSync(installedLensConfig, "old lens config");
+const installedGlobalConfig = (name) =>
+  path.join(fakeHome, ".config", name, "config.json");
+fs.mkdirSync(path.dirname(installedGlobalConfig("rpiv-todo")), {
+  recursive: true,
+});
+fs.writeFileSync(installedGlobalConfig("rpiv-todo"), "old todo config");
 fs.mkdirSync(path.join(existingTarget, "skills"), { recursive: true });
 fs.writeFileSync(path.join(existingTarget, "stale.txt"), "remove");
 fs.writeFileSync(path.join(existingTarget, "auth.json"), "archive");
@@ -214,6 +240,18 @@ assert.equal(
     "utf8",
   ),
   "old lens config",
+);
+for (const name of globalConfigNames)
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(installedGlobalConfig(name), "utf8")),
+    globalConfigJson[name],
+  );
+assert.equal(
+  fs.readFileSync(
+    path.join(existingRoot, archiveName, "rpiv-todo", "config.json"),
+    "utf8",
+  ),
+  "old todo config",
 );
 
 const caseRoot = path.join(temp, "case-insensitive skills");
@@ -299,6 +337,10 @@ fs.writeFileSync(
 );
 fs.writeFileSync(rollbackSibling, "original sibling");
 fs.writeFileSync(installedLensConfig, "original lens config");
+fs.writeFileSync(installedGlobalConfig("rpiv-todo"), "original todo config");
+fs.rmSync(path.join(fakeHome, ".config", "rpiv-ask-user-question"), {
+  recursive: true,
+});
 result = run(rollbackTarget, "no\nyes\n", {
   PI_INSTALLER_TEST_MODE: "1",
   PI_INSTALLER_TEST_FAIL_SIBLING: "1",
@@ -314,6 +356,15 @@ assert.equal(fs.readFileSync(rollbackSibling, "utf8"), "original sibling");
 assert.equal(
   fs.readFileSync(installedLensConfig, "utf8"),
   "original lens config",
+);
+assert.equal(
+  fs.readFileSync(installedGlobalConfig("rpiv-todo"), "utf8"),
+  "original todo config",
+);
+assert.equal(
+  fs.existsSync(path.join(fakeHome, ".config", "rpiv-ask-user-question")),
+  false,
+  "rollback must remove config directories it created",
 );
 assert.equal(
   fs
@@ -559,6 +610,7 @@ const dryRun = spawnSync(
 assert.equal(dryRun.status, 0, dryRun.stderr);
 assert.match(dryRun.stdout, /Selected host: unix/);
 assert.match(dryRun.stdout, /Global pi-lens config:/);
+assert.match(dryRun.stdout, /Global rpiv-todo config:/);
 assert.equal(fs.existsSync(path.join(temp, "dry run", "agent")), false);
 
 process.env.PI_INSTALLER_TEST_LIBRARY = "1";
