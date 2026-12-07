@@ -31,6 +31,14 @@
     },
     "npm:@narumitw/pi-btw",
     "npm:pi-hermes-memory",
+    {
+      "source": "npm:pi-code@1.10.2",
+      "extensions": [
+        "extensions/context-imports.ts",
+        "extensions/claude-rules.ts",
+        "extensions/hooks/index.ts"
+      ]
+    },
     "npm:pi-background",
     "npm:pi-cc-extensions",
     "npm:cc-safety-net"

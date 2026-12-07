@@ -63,6 +63,8 @@ The profile is tuned to spend fewer turns and a smaller fixed prompt. In local s
 
 The package set includes `pi-cc-extensions` and `cc-safety-net`; `@buyong/pi-claude-bridge` is no longer included. The template omits `enabledModels`; each user chooses their own model list. No machine-specific configuration is bundled. Zentui and `pi-jev-skill-suggester` are no longer included. Pi Lens rule-authoring skills and the subagent `council-mode` skill are filtered out.
 
+The profile pins `pi-code@1.10.2` and loads only its Claude context imports, rules, and hooks. Hermes remains the memory provider; `pi-code` does not load its memory, MCP, web, or checkpoint modules. To expose `.claude/skills/` in a specific project, add `"skills": ["../.claude/skills"]` to that project's `.pi/settings.json`.
+
 ## Subagents
 
 `APPEND_SYSTEM.md` routes delegation to roles bundled with pi-subagents. The installer does not ship custom agent definitions.
